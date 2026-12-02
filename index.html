@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Graph Launch v1.1</title>
+<title>Graph Launch v1.2</title>
 <style>
 :root{color-scheme:light;--bg:#e8eef2;--ink:#182634;--muted:#667888;--line:#d8e3ea;--card:#ffffff;--accent:#eb6733;--accent-dark:#b8441e;--road:#20a8a4;--road-dark:#234d63;--navy:#163247}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -32,7 +32,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <div class="shell">
   <header class="top">
     <div class="title">Graph Launch</div>
-    <div class="version">v1.1</div>
+    <div class="version">v1.2</div>
   </header>
   <main class="layout">
     <section class="stage" aria-label="Animated graph launch simulation">
@@ -553,29 +553,29 @@ function grid(){
  const axisY=Y(0);
  if(axisY>=0&&axisY<=view.h){ctx.strokeStyle='rgba(4,30,55,.85)';ctx.lineWidth=2.0;line(0,axisY,view.w,axisY);}
  if(X(0)>=0&&X(0)<=view.w){ctx.strokeStyle='rgba(4,30,55,.83)';ctx.lineWidth=2.0;line(X(0),0,X(0),view.h);}
- ctx.font='800 12px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
- const labelStep=view.ppu<12?10:view.ppu<23?5:2;
- const axisX=X(0),horizontalLabelY=clamp(axisY+19,20,view.h-20);
+ ctx.font='800 16px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ const labelStep=5;
+ const axisX=X(0),horizontalLabelY=clamp(axisY+22,23,view.h-23);
  const yLabels=[];
  // The vertical scale follows the same world coordinates and spacing as the
  // horizontal scale. Pin its labels inside the viewport when x=0 is offscreen.
  const low=view.midY-view.h/(2*view.ppu),high=view.midY+view.h/(2*view.ppu);
  for(let i=Math.ceil(low/labelStep)*labelStep;i<=high;i+=labelStep){
   const py=Y(i),t=String(i),tw=ctx.measureText(t).width;
-  if(py<10||py>view.h-10)continue;
+  if(py<13||py>view.h-13)continue;
   const offset=tw/2+9;
   const desired=axisX>=tw+18?axisX-offset:axisX+offset;
   const px=clamp(desired,tw/2+7,view.w-tw/2-7);
   yLabels.push({px,py,t,tw});
  }
  function scaleLabel(t,px,py){
-  ctx.strokeStyle='rgba(240,249,255,.96)';ctx.lineWidth=3.2;ctx.strokeText(t,px,py);
+  ctx.strokeStyle='rgba(240,249,255,.96)';ctx.lineWidth=4;ctx.strokeText(t,px,py);
   ctx.fillStyle='#062943';ctx.fillText(t,px,py);
  }
  for(let i=Math.ceil(view.left/labelStep)*labelStep;i<right;i+=labelStep){
   const px=X(i),t=String(i),tw=ctx.measureText(t).width;
   // Keep the two rulers legible if their labels meet at an edge or axis.
-  if(yLabels.some(l=>Math.abs(l.py-horizontalLabelY)<15&&Math.abs(l.px-px)<(l.tw+tw)/2+5))continue;
+  if(yLabels.some(l=>Math.abs(l.py-horizontalLabelY)<20&&Math.abs(l.px-px)<(l.tw+tw)/2+5))continue;
   scaleLabel(t,px,horizontalLabelY);
  }
  for(const l of yLabels)scaleLabel(l.t,l.px,l.py);
