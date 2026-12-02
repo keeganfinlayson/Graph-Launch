@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Graph Launch v1.0</title>
+<title>Graph Launch v1.1</title>
 <style>
 :root{color-scheme:light;--bg:#e8eef2;--ink:#182634;--muted:#667888;--line:#d8e3ea;--card:#ffffff;--accent:#eb6733;--accent-dark:#b8441e;--road:#20a8a4;--road-dark:#234d63;--navy:#163247}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -32,7 +32,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <div class="shell">
   <header class="top">
     <div class="title">Graph Launch</div>
-    <div class="version">v1.0</div>
+    <div class="version">v1.1</div>
   </header>
   <main class="layout">
     <section class="stage" aria-label="Animated graph launch simulation">
@@ -353,8 +353,9 @@ function rollbackSubstep(dt){
 // wheel-center constraint: remove incoming normal velocity, retain tangent speed.
 function trackAirSubstep(dt){
  const x0=car.x,y0=car.y,vx0=car.vx,vy0=car.vy;
- const before=mechanicalEnergy(),drag=Math.exp(-VEHICLE.airDrag*Math.hypot(vx0,vy0)*dt);
- const vx=vx0*drag,vy=vy0*drag;
+ const before=mechanicalEnergy();
+ // Independent ballistic components: gravity acts vertically only.
+ const vx=vx0,vy=vy0;
  const xAt=t=>x0+vx*t,yAt=t=>y0+vy*t-.5*GRAVITY*t*t;
  const tEdge=vx>0?Math.max(0,-x0/vx):Infinity,limit=Math.min(dt,tEdge);
  let hit=null;
@@ -421,9 +422,10 @@ function solveContact(c,allowBounce){
 }
 function airborneSubstep(dt){
  const before=mechanicalEnergy();
- // Ballistic gravity and dissipative aerodynamic drag, no flight-direction steering.
- const drag=Math.exp(-VEHICLE.airDrag*Math.hypot(car.vx,car.vy)*dt);
- car.vx*=drag;car.vy*=drag;car.omega*=Math.exp(-.10*dt);
+ // Ballistic gravity without translational air resistance or flight-direction steering.
+ // Independent ballistic components: horizontal velocity remains constant
+ // until contact; gravity acts only on the vertical component.
+ car.omega*=Math.exp(-.10*dt);
  car.x+=car.vx*dt;car.y+=car.vy*dt-.5*GRAVITY*dt*dt;car.vy-=GRAVITY*dt;car.rot+=car.omega*dt;
  car.wspin+=car.vx*dt/WHEEL_RADIUS;car.impactT=Math.max(0,car.impactT-dt);
  for(let i=0;i<2;i++)car.susp[i]=Math.max(0,car.susp[i]-dt*3.5);
