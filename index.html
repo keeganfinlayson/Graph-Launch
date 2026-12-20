@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Graph Launch v1.5</title>
+<title>Graph Launch v1.6</title>
 <style>
 :root{color-scheme:light;--bg:#e8eef2;--ink:#182634;--muted:#667888;--line:#d8e3ea;--card:#ffffff;--accent:#eb6733;--accent-dark:#b8441e;--road:#20a8a4;--road-dark:#234d63;--navy:#163247}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -23,6 +23,9 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 .expr .math-display:hover .edit-icon{opacity:1}
 .expr:has(.math-display:not([hidden])) .expr-prefix{display:none}
 .chip small math{font-size:15px;font-weight:normal;color:#365569;}
+.align-origin{align-self:flex-start;border:1px solid #d9e5ec;border-radius:9px;background:#f6f9fc;color:#325062;padding:8px 12px;font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:7px;margin-top:-7px;}
+.align-origin:not(:disabled):hover{background:#eaf2ff;border-color:#5088ea;color:#284c88;}
+.align-origin:disabled{opacity:.5;cursor:default;}
 </style>
 <!-- Cloudflare Web Analytics -->
 <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "b0deb9e26d5b4ab8afbd2ccc45627468"}'></script>
@@ -32,7 +35,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <div class="shell">
   <header class="top">
     <div class="title">Graph Launch</div>
-    <div class="version">v1.5</div>
+    <div class="version">v1.6</div>
   </header>
   <main class="layout">
     <section class="stage" aria-label="Animated graph launch simulation">
@@ -53,6 +56,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
     </section>
     <aside class="panel" aria-label="Controls">
       <div class="expr"><span class="expr-prefix" aria-hidden="true">f(x) =</span><input id="expression" aria-label="Function expression" type="text" value="0.5x" autocomplete="off" spellcheck="false" placeholder="use ^ for powers"><button type="button" class="math-display" id="mathDisplay" hidden title="Click to edit function"><span class="math-scroll" id="formattedFunction"></span><svg class="edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20l4-1 12-12-4-4L4 15zM14 5l4 4"/></svg></button></div>
+      <button type="button" class="align-origin" id="alignOrigin" title="Vertically shift the function so f(0) = 0" disabled><span aria-hidden="true">↕</span> Align to (0, 0)</button>
       <div class="error" id="error" role="alert"></div>
       <div class="chips" id="chips">
         <button class="chip active" data-expression="0.5x">line<small>0.5x</small></button>
@@ -117,7 +121,10 @@ function parse(raw){const toks=tokenize(raw);let p=0;const peek=()=>toks[p]?.typ
  function sum(){let left=product();while(peek()==='+'||peek()==='-'){const op=take().type,right=product(),a=left;left=node(op==='+'?x=>a(x)+right(x):x=>a(x)-right(x),row(a.notation,mo(op==='+'?'+':'−'),right.notation));}return left;}
  const f=sum();if(p!==toks.length)throw Error('Check the expression near '+(toks[p]?.value||'the end')+'.');return f;
 }
-const mathDisplay=$('mathDisplay'),formattedFunction=$('formattedFunction');
+const mathDisplay=$('mathDisplay'),formattedFunction=$('formattedFunction'),alignOrigin=$('alignOrigin');
+function originShift(raw){try{const y=parse(raw)(0);if(!Number.isFinite(y))return {enabled:false,reason:'A vertical shift cannot align an undefined f(0).'};if(Math.abs(y)<=1e-9)return {enabled:false,reason:'The function already has f(0) = 0.'};return {enabled:true,expression:raw.trim()+(y>0?' - ':' + ')+String(Math.abs(y)),reason:'Vertically shift the function by '+String(-y)+' so f(0) = 0.'};}catch(_){return {enabled:false,reason:'Enter a valid function first.'};}}
+function syncAlign(){const shift=originShift(field.value);alignOrigin.disabled=!shift.enabled;alignOrigin.title=shift.reason;}
+function alignToOrigin(){const shift=originShift(field.value);if(!shift.enabled)return;clearTimeout(typingTimer);typingTimer=null;field.value=shift.expression;refresh(true);showNotation();}
 function mathMarkup(f,full=false){return '<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow>'+(full?'<mi>f</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo>':'')+f.notation+'</mrow></math>';}
 function showNotation(){try{const f=parse(field.value);formattedFunction.innerHTML=mathMarkup(f,true);mathDisplay.setAttribute('aria-label','Edit function: '+field.value);field.hidden=true;mathDisplay.hidden=false;return true;}catch(_){field.hidden=false;mathDisplay.hidden=true;return false;}}
 function editNotation(){mathDisplay.hidden=true;field.hidden=false;field.focus();}
@@ -240,7 +247,7 @@ function reset(){
  runGuard={time:0,window:0,minX:car.x,maxX:car.x,shortHits:0};
  particles=[];score=null;landingX=null;elapsed=0;physicsRemainder=0;view.left=view.baseLeft;view.midY=view.baseMidY;scoreText.textContent='—';scoreUnits.textContent='ft';goLabel.textContent='Launch';setStatus();
 }
-function refresh(shouldReset=true){try{
+function refresh(shouldReset=true){syncAlign();try{
  const d=validate(field.value);
  fn=d.calc;samples=d.pts;branches=d.bs;endY=d.y0;
  view.baseLeft=-12.4;
@@ -794,10 +801,11 @@ function resize(){
 }
 function tick(t){const dt=lastTime?Math.min(.045,(t-lastTime)/1000):0;lastTime=t;if(!document.hidden)update(dt);render();requestAnimationFrame(tick);}
 let typingTimer=null;
-field.addEventListener('input',()=>{clearTimeout(typingTimer);typingTimer=setTimeout(()=>{typingTimer=null;refresh(true);},185);});
+field.addEventListener('input',()=>{syncAlign();clearTimeout(typingTimer);typingTimer=setTimeout(()=>{typingTimer=null;refresh(true);},185);});
 field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(typingTimer);typingTimer=null;showNotation();start();}});
 field.addEventListener('blur',()=>{if(field.hidden)return;if(typingTimer!==null){clearTimeout(typingTimer);typingTimer=null;refresh(true);}showNotation();});
 mathDisplay.addEventListener('click',editNotation);
+alignOrigin.addEventListener('click',alignToOrigin);
 document.querySelectorAll('.chip').forEach(b=>{b.querySelector('small').innerHTML=mathMarkup(parse(b.dataset.expression));b.addEventListener('click',()=>{clearTimeout(typingTimer);typingTimer=null;field.value=b.dataset.expression;refresh(true);showNotation();});});
 go.addEventListener('click',start);$('reset').addEventListener('click',()=>{refresh(true);editNotation();});
 new ResizeObserver(()=>resize()).observe(box);
