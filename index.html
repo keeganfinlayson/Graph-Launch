@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Graph Launch v1.3</title>
+<title>Graph Launch v1.4</title>
 <style>
 :root{color-scheme:light;--bg:#e8eef2;--ink:#182634;--muted:#667888;--line:#d8e3ea;--card:#ffffff;--accent:#eb6733;--accent-dark:#b8441e;--road:#20a8a4;--road-dark:#234d63;--navy:#163247}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -32,7 +32,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <div class="shell">
   <header class="top">
     <div class="title">Graph Launch</div>
-    <div class="version">v1.3</div>
+    <div class="version">v1.4</div>
   </header>
   <main class="layout">
     <section class="stage" aria-label="Animated graph launch simulation">
@@ -75,7 +75,7 @@ const $=id=>document.getElementById(id);
 const canvas=$('scene'),box=$('canvasBox'),ctx=canvas.getContext('2d');
 const field=$('expression'),error=$('error'),go=$('go'),goLabel=$('goLabel'),scoreText=$('scoreText'),scoreUnits=$('scoreUnits'),bestText=$('bestText'),statusEl=$('status'),statusText=$('statusText');
 const PI=Math.PI,TRACK_START=-20,TRACK_END=0;
-const BEST_KEY='graph-launch-personal-best-ft-v13-origin';
+const BEST_KEY='graph-launch-personal-best-ft-v14-origin-crossing';
 let bestDistance=null;
 try{const saved=Number(localStorage.getItem(BEST_KEY));if(Number.isFinite(saved)&&saved>=0&&localStorage.getItem(BEST_KEY)!==null)bestDistance=saved;}catch(_e){}
 function showBest(){bestText.textContent=bestDistance===null?'—':bestDistance.toFixed(2);}
@@ -155,7 +155,7 @@ let state='idle',frameNo=0,lastTime=0,elapsed=0,particles=[],physicsRemainder=0;
 const PHYSICS_DT=1/240;
 let car={x:-15,y:0,rot:0,omega:0,vx:0,vy:0,trackS:0,trackV:VEHICLE.initialSpeed,wspin:0,bounces:0,settleT:0,impactT:0,susp:[0,0]};
 const clearStatus=()=>{statusEl.className='status';statusText.textContent='READY';};
-function setStatus(){statusEl.className='status'+(state==='rest'||state==='stalled'?' done':state==='idle'?'':' go');statusText.textContent=({rest:'DONE',stalled:'STALLED',drive:'DRIVING',rollback:'ROLLING BACK',trackair:'AIRBORNE',flight:'AIRBORNE',bounce:'BOUNCING',slide:'ROLLING',idle:'READY'})[state]||'READY';}
+function setStatus(){statusEl.className='status'+(state==='rest'||state==='stalled'?' done':state==='idle'?'':' go');statusText.textContent=({rest:'DONE',stalled:physicsAudit?.missedOrigin?'MISSED ORIGIN':'STALLED',drive:'DRIVING',rollback:'ROLLING BACK',trackair:'AIRBORNE',flight:'AIRBORNE',bounce:'BOUNCING',slide:'ROLLING',idle:'READY'})[state]||'READY';}
 function branchAt(x){let lo=0,hi=branches.length-1;while(lo<=hi){const m=(lo+hi)>>1,b=branches[m];if(x<b.lo)hi=m-1;else if(x>b.hi)lo=m+1;else return b;}return null;}
 function calcSlope(x,b=activeBranch){if(!b)return 0;const h=.003,l=Math.max(b.lo,x-h),r=Math.min(b.hi,x+h);return r>l?(fn(r)-fn(l))/(r-l):0;}
 function trackAt(s,b=activeBranch){const pts=b.pts;let lo=0,hi=pts.length-1;while(lo<hi){const m=(lo+hi)>>1;if(pts[m].s<s)lo=m+1;else hi=m;}const q=pts[lo],p=pts[Math.max(0,lo-1)];if(lo===0)return{x:q.x,y:q.y};const t=clamp((s-p.s)/(q.s-p.s||1),0,1);const x=lerp(p.x,q.x,t);return{x,y:fn(x)};}
@@ -278,6 +278,18 @@ function beginTrackFlight(){
  state='trackair';setStatus();
 }
 function enterDumpFlight(){
+ // The simulated road-contact reference is the axle-height position minus
+ // one wheel radius. At the actual x=0 crossing it must be at y=0, not
+ // just the graph endpoint. Allow a 0.01 ft numerical tolerance.
+ const crossingY=car.y-WHEEL_RADIUS;
+ physicsAudit.originCrossing={x:car.x,y:crossingY};
+ if(!Number.isFinite(crossingY)||Math.abs(car.x)>1e-6||Math.abs(crossingY)>.01){
+  physicsAudit.missedOrigin=true;
+  state='stalled';score=0;scoreText.textContent='0.00';
+  error.textContent='The car missed (0, 0). Adjust your ramp and try again.';
+  error.classList.add('show');setStatus();return;
+ }
+ physicsAudit.missedOrigin=false;
  // The landing field is solid; entering below its surface cannot teleport the car upward.
  if(car.y-WHEEL_RADIUS<pileSurface(0)-.04){failedRun();return;}
  physicsAudit.launchTrackSpeed=Math.hypot(car.vx,car.vy);physicsAudit.launchSpeed=physicsAudit.launchTrackSpeed;physicsAudit.launchHeight=car.y;
