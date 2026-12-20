@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Graph Launch v1.7</title>
+<title>Graph Launch v1.8</title>
 <style>
 :root{color-scheme:light;--bg:#e8eef2;--ink:#182634;--muted:#667888;--line:#d8e3ea;--card:#ffffff;--accent:#eb6733;--accent-dark:#b8441e;--road:#20a8a4;--road-dark:#234d63;--navy:#163247}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -27,6 +27,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 .align-origin:not(:disabled):hover{background:#eaf2ff;border-color:#5088ea;color:#284c88;}
 .align-origin:disabled{opacity:.5;cursor:default;}
 .panel details{border:1px solid #d9e5ec;border-radius:11px;background:#f7fafc;overflow:hidden}.panel summary{padding:10px 12px;cursor:pointer;font-weight:800;font-size:13px;color:#325062}.library-body{padding:0 9px 10px;max-height:310px;overflow:auto}.library-body h4{margin:9px 2px 5px;color:#607888;font-size:11px}.library-body .chip{width:100%;margin-bottom:4px;padding:7px 9px}.library-body .chip small{margin-top:1px}.vehicle-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.vehicle-controls label{display:grid;gap:4px;font-size:11px;font-weight:800;color:#627482}.vehicle-controls select{width:100%;min-width:0;border:1px solid #d9e5ec;border-radius:9px;background:#f7fafc;padding:9px 6px;font-size:12px;font-weight:700;color:#28495a}.vehicle-note{font-size:11px;color:#526b7b;line-height:1.4;margin-top:-8px}.camera-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.camera-tools button{border:1px solid #d9e5ec;border-radius:9px;background:#f6f9fc;color:#325062;font-size:12px;font-weight:800;padding:8px 10px}.camera-tools button[aria-pressed=true]{background:#eaf2ff;border-color:#5088ea}.asym-setting{display:flex;align-items:center;gap:7px;font-size:12px;color:#325062;font-weight:750;cursor:pointer}.asym-setting input{accent-color:#5088ea}.asym-note{font-size:11px;color:#627482;margin-top:-9px;line-height:1.35}
+.yard-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.yard-controls button{border:1px solid #d9e5ec;border-radius:9px;background:#f6f9fc;color:#325062;font-size:11px;font-weight:800;padding:7px 9px}.yard-controls button:disabled{opacity:.45;cursor:default}.yard-count{font-size:11px;color:#627482;margin-top:-9px}
 </style>
 <!-- Cloudflare Web Analytics -->
 <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "b0deb9e26d5b4ab8afbd2ccc45627468"}'></script>
@@ -36,7 +37,7 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
 <div class="shell">
   <header class="top">
     <div class="title">Graph Launch</div>
-    <div class="version">v1.7</div>
+    <div class="version">v1.8</div>
   </header>
   <main class="layout">
     <section class="stage" aria-label="Animated graph launch simulation">
@@ -71,6 +72,8 @@ button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus
       <div class="camera-tools"><button type="button" id="fitFunction" aria-pressed="false">Fit to function</button></div>
       <label class="asym-setting"><input id="asymMode" type="checkbox"> Traverse asymptotes</label>
       <div class="asym-note" id="asymNote" hidden>Mathematical transition · separate distance record</div>
+      <div class="yard-controls"><label class="asym-setting"><input id="persistentYard" type="checkbox" checked> Accumulate wrecks</label><button type="button" id="clearYard">Clear junkyard</button></div>
+      <div class="yard-count" id="yardCount" aria-live="polite">0 wrecks</div>
       <div class="actions">
         <button class="launch" id="go"><span id="goLabel">Launch</span></button>
         <button class="reset" id="reset">Reset</button>
@@ -86,11 +89,11 @@ const $=id=>document.getElementById(id);
 const canvas=$('scene'),box=$('canvasBox'),ctx=canvas.getContext('2d');
 const field=$('expression'),error=$('error'),go=$('go'),goLabel=$('goLabel'),scoreText=$('scoreText'),scoreUnits=$('scoreUnits'),bestText=$('bestText'),statusEl=$('status'),statusText=$('statusText');
 const PI=Math.PI,TRACK_START=-34,START_X=-30,TRACK_END=0;
-let vehicleId='sport',tireId='standard',asymEnabled=false,fitLocked=false,bestDistance=null;
-const bestKey=()=>['graph-launch-v17',vehicleId,tireId,asymEnabled?'traverse':'physical'].join('-');
+let vehicleId='sport',tireId='standard',asymEnabled=false,fitLocked=false,bestDistance=null,persistentYard=true;
+const bestKey=()=>['graph-launch-v18',vehicleId,tireId,asymEnabled?'traverse':'physical',persistentYard?'wrecks':'clean'].join('-');
 function loadBest(){bestDistance=null;try{const raw=localStorage.getItem(bestKey()),saved=Number(raw);if(raw!==null&&Number.isFinite(saved)&&saved>=0)bestDistance=saved;}catch(_e){}showBest();}
 function showBest(){bestText.textContent=bestDistance===null?'—':bestDistance.toFixed(2);}
-function commitScore(){score=Math.max(0,car.x);scoreText.textContent=score.toFixed(2);if(bestDistance===null||score>bestDistance){bestDistance=score;try{localStorage.setItem(bestKey(),String(bestDistance));}catch(_e){}}showBest();setStatus();}
+function commitScore(){score=Math.max(0,car.x);scoreText.textContent=score.toFixed(2);if(bestDistance===null||score>bestDistance){bestDistance=score;try{localStorage.setItem(bestKey(),String(bestDistance));}catch(_e){}}showBest();setStatus();archiveCurrent();}
 loadBest();
 const FNS={sin:Math.sin,cos:Math.cos,tan:Math.tan,asin:Math.asin,acos:Math.acos,atan:Math.atan,abs:Math.abs,sqrt:Math.sqrt,exp:Math.exp,ln:Math.log,log:Math.log10,floor:Math.floor,ceil:Math.ceil,round:Math.round,sign:Math.sign};
 const OPS={'+':1,'-':1,'*':1,'/':1,'^':1};
@@ -147,7 +150,7 @@ let fn=null,samples=[],branches=[],activeBranch=null,roadLength=0,endY=2,endSlop
 // or the initial camera position: those change when students vertically shift a function.
 const JUNKYARD_BASE_Y=-34.5;
 let groundBase=JUNKYARD_BASE_Y,photoHeight=26.67,photoWidth=80,score=null,landingX=null;
-let startTrackS=0, startTrackX=START_X,fitFrame=null,cameraTracking=false,transition=null;const clearedDebris=new Set();
+let startTrackS=0, startTrackX=START_X,fitFrame=null,cameraTracking=false,transition=null;const persistentDebris=new Set(),wrecks=[];let clearedDebris=persistentDebris,yardDirty=false;const MAX_WRECKS=60,YARD_KEY='graph-launch-v18-yard';
 // One graph-world x-unit is displayed as one foot for game scoring.
 // Physical parameters, separated from the rendering for future vehicle customization.
 // Units: feet, seconds, slugs. Body origin approximates its center of mass.
@@ -167,13 +170,13 @@ const TIRES={
  oversize:{label:'More clearance and rebound.',radius:1.30,e:1.28,mu:1.10,roll:1.1,grip:1},
  lowprofile:{label:'Smaller, stiffer tires.',radius:.78,e:.63,mu:.94,roll:.95,grip:1.03}
 };
-let VEHICLE,AXLE,WHEEL_RADIUS,INV_M,INV_I,CONTACTS;
+let VEHICLE,AXLE,WHEEL_RADIUS,INV_M,INV_I,CONTACTS,PAIR_CONTACTS;
 const GRAVITY=32.174;
-function configureVehicle(){
- const def=VEHICLES[vehicleId],t=TIRES[tireId];VEHICLE={...BASE_VEHICLE,...def};
+function vehicleConfig(vehicleId,tireId){
+ const def=VEHICLES[vehicleId],t=TIRES[tireId],VEHICLE={...BASE_VEHICLE,...def};
  VEHICLE.engineForce=BASE_VEHICLE.engineForce*VEHICLE.mass/BASE_VEHICLE.mass;VEHICLE.traction*=t.grip;
  VEHICLE.wheelRadius*=t.radius;VEHICLE.wheelFriction*=t.mu;VEHICLE.rollLoss*=t.roll;
- AXLE=VEHICLE.axle;WHEEL_RADIUS=VEHICLE.wheelRadius;INV_M=1/VEHICLE.mass;INV_I=INV_M/VEHICLE.inertiaPerMass;
+ const AXLE=VEHICLE.axle,WHEEL_RADIUS=VEHICLE.wheelRadius,INV_M=1/VEHICLE.mass;
  const body={
  sport:[[-1.14,.02,.14],[1.18,.02,.14],[-1.02,.32,.13],[1.03,.28,.13],[-.72,.82,.13],[-.18,.96,.15],[.34,.99,.15],[.82,.82,.12],[-.50,.56,.12],[.04,.64,.12],[.66,.54,.12]],
  pancake:[[-1.20,.03,.12],[1.23,.03,.12],[-.72,.23,.12],[0,.34,.13],[.72,.23,.12]],
@@ -182,9 +185,11 @@ function configureVehicle(){
  buggy:[[-1.12,.12,.18],[1.10,.12,.16],[-.62,.88,.15],[.45,1.01,.15],[0,.91,.16]],
  monster:[[-1.12,.42,.17],[1.12,.42,.18],[-.63,1.24,.16],[.51,1.24,.16],[0,1.0,.25]]
  }[vehicleId];
- if(vehicleId==='roller'){VEHICLE.inertiaPerMass=.64*WHEEL_RADIUS**2;INV_I=INV_M/VEHICLE.inertiaPerMass;CONTACTS=[{x:0,y:0,r:WHEEL_RADIUS,wheel:0}];return;}
- CONTACTS=[{x:-AXLE,y:0,r:WHEEL_RADIUS,wheel:0},{x:AXLE,y:0,r:WHEEL_RADIUS,wheel:1},...body.map(([x,y,r])=>({x,y,r}))];
+ if(vehicleId==='roller')VEHICLE.inertiaPerMass=.64*WHEEL_RADIUS**2;
+ const CONTACTS=vehicleId==='roller'?[{x:0,y:0,r:WHEEL_RADIUS,wheel:0}]:[{x:-AXLE,y:0,r:WHEEL_RADIUS,wheel:0},{x:AXLE,y:0,r:WHEEL_RADIUS,wheel:1},...body.map(([x,y,r])=>({x,y,r}))];
+ return {VEHICLE,AXLE,WHEEL_RADIUS,INV_M,INV_I:INV_M/VEHICLE.inertiaPerMass,CONTACTS};
 }
+function configureVehicle(){({VEHICLE,AXLE,WHEEL_RADIUS,INV_M,INV_I,CONTACTS}=vehicleConfig(vehicleId,tireId));PAIR_CONTACTS=pairShapes(vehicleId,CONTACTS,0);}
 configureVehicle();
 let physicsAudit=null,runGuard=null;
 const imageSky=new Image();
@@ -195,7 +200,7 @@ let state='idle',frameNo=0,lastTime=0,elapsed=0,particles=[],physicsRemainder=0;
 const PHYSICS_DT=1/240;
 let car={x:-15,y:0,rot:0,omega:0,vx:0,vy:0,trackS:0,trackV:VEHICLE.initialSpeed,wspin:0,bounces:0,settleT:0,impactT:0,susp:[0,0]};
 const clearStatus=()=>{statusEl.className='status';statusText.textContent='READY';};
-function setStatus(){statusEl.className='status'+(state==='rest'||state==='stalled'?' done':state==='idle'?'':' go');statusText.textContent=({rest:'DONE',stalled:physicsAudit?.missedOrigin?'MISSED ORIGIN':physicsAudit?.stopLabel||'STALLED',drive:'DRIVING',rollback:'ROLLING BACK',trackair:'AIRBORNE',asym:'ASYMPTOTE',flight:'AIRBORNE',bounce:'BOUNCING',slide:'ROLLING',idle:'READY'})[state]||'READY';}
+function setStatus(){statusEl.className='status'+(state==='rest'||state==='stalled'?' done':state==='idle'?'':' go');statusText.textContent=({rest:'DONE',stalled:physicsAudit?.stopLabel||'STALLED',drive:'DRIVING',rollback:'ROLLING BACK',trackair:'AIRBORNE',asym:'ASYMPTOTE',flight:'AIRBORNE',bounce:'BOUNCING',slide:'ROLLING',idle:'READY'})[state]||'READY';}
 function branchAt(x){let lo=0,hi=branches.length-1;while(lo<=hi){const m=(lo+hi)>>1,b=branches[m];if(x<b.lo)hi=m-1;else if(x>b.hi)lo=m+1;else return b;}return null;}
 function calcSlope(x,b=activeBranch){if(!b)return 0;const h=.003,l=Math.max(b.lo,x-h),r=Math.min(b.hi,x+h);return r>l?(fn(r)-fn(l))/(r-l):0;}
 function trackAt(s,b=activeBranch){const pts=b.pts;let lo=0,hi=pts.length-1;while(lo<hi){const m=(lo+hi)>>1;if(pts[m].s<s)lo=m+1;else hi=m;}const q=pts[lo],p=pts[Math.max(0,lo-1)];if(lo===0)return{x:q.x,y:q.y};const t=clamp((s-p.s)/(q.s-p.s||1),0,1);const x=lerp(p.x,q.x,t);return{x,y:fn(x)};}
@@ -234,7 +239,7 @@ function terrainAt(x){
  if(x<0)return {y:bx,k:'dirt'};
  const local=((x%TERRAIN_PERIOD)+TERRAIN_PERIOD)%TERRAIN_PERIOD;
  let h=0,k='dirt',key=null;const tile=Math.floor(x/TERRAIN_PERIOD);
- for(let i=0;i<DEBRIS.length;i++){const d=DEBRIS[i],id=tile+':'+i;if(clearedDebris.has(id))continue;const v=bumpHeight(local,d);if(v>h){h=v;k=d.k;key=id;}}
+ for(let i=0;i<DEBRIS.length;i++){const d=DEBRIS[i];if(local<d.x-d.w*.5)break;if(local>=d.x+d.w*.5)continue;const id=tile+':'+i;if(clearedDebris.has(id))continue;const v=bumpHeight(local,d);if(v>h){h=v;k=d.k;key=id;}}
  // Fine fixed corrugation makes the landing zone feel bumpier without becoming large hills.
  const micro=.018*Math.sin(local*3.3)+.012*Math.sin(local*6.7+.9)+.008*Math.sin(local*11.4+1.7);
  return {y:bx+micro+Math.max(0,h),k,key,h};
@@ -287,7 +292,7 @@ function syncFit(){const b=$('fitFunction');b.setAttribute('aria-pressed',String
 function toggleFit(){if(!fitFrame)return;fitLocked=!fitLocked;syncFit();if(fitLocked)Object.assign(view,fitFrame);else if(state==='idle'){view.left=view.baseLeft;view.midY=view.baseMidY;view.ppu=view.basePPU;}else cameraTracking=true;}
 function syncPreset(){document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('active',b.dataset.expression.replaceAll(' ','')===field.value.trim().replaceAll(' ','')));}
 function reset(){
- activeBranch=branchAt(startTrackX);roadLength=activeBranch.total;state='idle';clearedDebris.clear();transition=null;cameraTracking=false;car={x:startTrackX,y:fn(startTrackX)+WHEEL_RADIUS,rot:Math.atan(calcSlope(startTrackX)),omega:0,vx:0,vy:0,trackS:startTrackS,trackV:VEHICLE.initialSpeed,wspin:0,bounces:0,settleT:0,impactT:0,susp:[0,0],materialScale:{e:.72+Math.random()*.56,mu:.62+Math.random()*.76,rolling:.09+Math.random()*.28},impactScale:{e:1,mu:1}};
+ activeBranch=branchAt(startTrackX);roadLength=activeBranch.total;state='idle';clearedDebris=persistentYard?persistentDebris:new Set();transition=null;cameraTracking=false;car={x:startTrackX,y:fn(startTrackX)+WHEEL_RADIUS,rot:Math.atan(calcSlope(startTrackX)),omega:0,vx:0,vy:0,trackS:startTrackS,trackV:VEHICLE.initialSpeed,wspin:0,bounces:0,settleT:0,impactT:0,susp:[0,0],materialScale:{e:.72+Math.random()*.56,mu:.62+Math.random()*.76,rolling:.09+Math.random()*.28},impactScale:{e:1,mu:1}};
  physicsAudit={driveWork:0,driveLoss:0,driveStartE:.5*car.trackV**2+GRAVITY*fn(startTrackX),driveError:0,launchSpeed:null,launchTrackSpeed:null,launchHeight:null,impactCount:0,firstContact:null,airMaxEnergyGain:0,impactEnergyLoss:0,correctionLoss:0,maxAngularSpeed:0,bodyHits:0,trackTakeoffs:0,trackLandings:0,trackAirLoss:0,trackLandingLoss:0,crawlWork:0,crawlTime:0,gapTakeoffs:0,firstTrackTakeoff:null,materials:{},stall:false};
  runGuard={time:0,window:0,minX:car.x,maxX:car.x,shortHits:0};
  particles=[];score=null;landingX=null;elapsed=0;physicsRemainder=0;view.left=view.baseLeft;view.midY=view.baseMidY;view.ppu=view.basePPU||view.ppu;if(fitLocked&&fitFrame)Object.assign(view,fitFrame);scoreText.textContent='—';scoreUnits.textContent='ft';goLabel.textContent='Launch';setStatus();
@@ -347,20 +352,14 @@ function beginTrackFlight(releaseAngle=null){
  state='trackair';setStatus();
 }
 function enterDumpFlight(){
- // The simulated road-contact reference is the axle-height position minus
- // one wheel radius. At the actual x=0 crossing it must be at y=0, not
- // just the graph endpoint. Allow a 0.01 ft numerical tolerance.
+ // The graph must end at the origin; the vehicle may cross x=0 in the air.
+ // Keep the actual crossing coordinates for analysis, not as a scoring gate.
  const crossingY=car.y-WHEEL_RADIUS;
  physicsAudit.originCrossing={x:car.x,y:crossingY};
- if(!Number.isFinite(crossingY)||Math.abs(car.x)>1e-6||Math.abs(crossingY)>.01){
-  physicsAudit.missedOrigin=true;
-  state='stalled';score=0;scoreText.textContent='0.00';
-  error.textContent='The car missed (0, 0). Adjust your ramp and try again.';
-  error.classList.add('show');setStatus();return;
- }
- physicsAudit.missedOrigin=false;
+ if(!Number.isFinite(crossingY)||Math.abs(car.x)>1e-6){failedRun('The crossing could not be resolved numerically.','NUMERICAL LIMIT');return;}
+ physicsAudit.missedOrigin=Math.abs(crossingY)>.01;
  // The landing field is solid; entering below its surface cannot teleport the car upward.
- if(car.y-WHEEL_RADIUS<pileSurface(0)-.04){failedRun();return;}
+ if(car.y-WHEEL_RADIUS<pileSurface(0)-.04){failedRun('The car entered below the solid junkyard surface.','BELOW LANDING ZONE');return;}
  physicsAudit.launchTrackSpeed=Math.hypot(car.vx,car.vy);physicsAudit.launchSpeed=physicsAudit.launchTrackSpeed;physicsAudit.launchHeight=car.y;
  state='flight';setStatus();
 }
@@ -520,17 +519,101 @@ function trackAirSubstep(dt){
 // Impulses use contact lever arms and rotational inertia, with Coulomb friction.
 function kineticEnergy(){return .5*(car.vx**2+car.vy**2+VEHICLE.inertiaPerMass*car.omega**2);}
 function mechanicalEnergy(){return kineticEnergy()+GRAVITY*car.y;}
+// Wrecks share the same contact geometry as their original vehicle. A few
+// interior circles close gaps in the body silhouette for vehicle-on-vehicle hits.
+function pairShapes(id,contacts,crush=0){
+ const fill={sport:[[-.58,.30,.30],[0,.46,.43],[.60,.30,.31]],pancake:[[-.65,.11,.18],[0,.17,.20],[.65,.11,.18]],roller:[],dozer:[[-.56,.45,.37],[0,.50,.42],[.65,.36,.30]],buggy:[[-.58,.18,.25],[0,.42,.29],[.58,.18,.25]],monster:[[-.62,.75,.34],[0,.94,.40],[.62,.75,.34]]}[id]||[];
+ const scale=id==='pancake'?1-clamp(crush,0,.7)*.45:1;
+ return [...contacts,...fill.map(([x,y,r])=>({x,y,r}))].map(c=>c.wheel===undefined?{...c,y:c.y*scale,r:c.r*Math.sqrt(scale)}:{...c});
+}
+function makeWreck(data){
+ const cfg=vehicleConfig(data.vehicleId,data.tireId),shapes=pairShapes(data.vehicleId,cfg.CONTACTS,data.crush||0);
+ return {...data,susp:[0,0],vx:data.vx||0,vy:data.vy||0,omega:data.omega||0,wspin:data.wspin||0,crush:data.crush||0,asleep:data.asleep!==false,settleT:0,axle:cfg.AXLE,radius:cfg.WHEEL_RADIUS,invM:cfg.INV_M,invI:cfg.INV_I,groundShapes:cfg.CONTACTS,shapes,bound:Math.max(...shapes.map(p=>Math.hypot(p.x,p.y)+p.r))};
+}
+function syncYard(){const n=wrecks.length;$('yardCount').textContent=persistentYard?n+' wreck'+(n===1?'':'s')+(n>=MAX_WRECKS?' · limit reached':''):'Clean junkyard · saved wrecks hidden';$('clearYard').disabled=n===0&&persistentDebris.size===0;}
+function saveYard(){try{const data=wrecks.map(({vehicleId,tireId,x,y,rot,vx,vy,omega,wspin,crush,asleep})=>({vehicleId,tireId,x,y,rot,vx,vy,omega,wspin,crush,asleep}));localStorage.setItem(YARD_KEY,JSON.stringify({wrecks:data,cleared:[...persistentDebris].slice(-2000)}));}catch(_){}yardDirty=false;syncYard();}
+function loadYard(){try{const mode=localStorage.getItem(YARD_KEY+'-mode');if(mode!==null){persistentYard=mode==='persistent';$('persistentYard').checked=persistentYard;clearedDebris=persistentYard?persistentDebris:new Set();}const data=JSON.parse(localStorage.getItem(YARD_KEY)||'{}');for(const w of (Array.isArray(data.wrecks)?data.wrecks:[]).slice(-MAX_WRECKS)){if(!w||!Object.hasOwn(VEHICLES,w.vehicleId)||!Object.hasOwn(TIRES,w.tireId)||![w.x,w.y,w.rot].every(Number.isFinite)||w.x<0||w.x>100000||Math.abs(w.y)>100000)continue;const obj=makeWreck({...w,vx:Number.isFinite(w.vx)?clamp(w.vx,-300,300):0,vy:Number.isFinite(w.vy)?clamp(w.vy,-300,300):0,omega:Number.isFinite(w.omega)?clamp(w.omega,-150,150):0,wspin:Number.isFinite(w.wspin)?w.wspin:0,crush:Number.isFinite(w.crush)?clamp(w.crush,0,.7):0});wrecks.push(obj);}if(Array.isArray(data.cleared))for(const k of data.cleared.slice(-2000))if(typeof k==='string'&&/^\d+:\d+$/.test(k))persistentDebris.add(k);}catch(_){}syncYard();loadBest();}
+function archiveCurrent(){
+ if(!persistentYard||car.archived||car.x<0||!Number.isFinite(car.y)||physicsAudit?.launchHeight===null)return;
+ const w=makeWreck({vehicleId,tireId,x:car.x,y:car.y,rot:car.rot,vx:0,vy:0,omega:0,wspin:car.wspin,crush:car.crush||0,asleep:true});
+ if(wrecks.length>=MAX_WRECKS){const oldest=wrecks[0];wakeWreck(oldest);wrecks.shift();}wrecks.push(w);car.archived=true;saveYard();
+}
+function clearYard(){wrecks.length=0;persistentDebris.clear();clearedDebris=persistentYard?persistentDebris:new Set();saveYard();refresh(true);}
+function worldCircles(body,shapes){const c=Math.cos(body.rot),s=Math.sin(body.rot);return shapes.map(p=>{const rx=p.x*c-p.y*s,ry=p.x*s+p.y*c;return {x:body.x+rx,y:body.y+ry,r:p.r,shape:p};});}
+function pairContacts(a,ashapes,b){
+ const reach=(a===car?Math.max(2,WHEEL_RADIUS+AXLE):a.bound)+b.bound+.14;
+ if(Math.abs(a.x-b.x)>reach||Math.abs(a.y-b.y)>reach)return [];
+ const aa=worldCircles(a,ashapes),bb=worldCircles(b,b.shapes),out=[];
+ for(const p of aa)for(const q of bb){const dx=p.x-q.x,dy=p.y-q.y,rr=p.r+q.r,d2=dx*dx+dy*dy;if(d2>(rr+.015)**2)continue;
+  const d=Math.sqrt(d2),fallback=Math.hypot(a.x-b.x,a.y-b.y),nx=d>1e-7?dx/d:fallback>1e-7?(a.x-b.x)/fallback:1,ny=d>1e-7?dy/d:fallback>1e-7?(a.y-b.y)/fallback:0;
+  out.push({shape:p.shape,pen:rr-d,nx,ny,rx:p.x-a.x-p.r*nx,ry:p.y-a.y-p.r*ny,orx:q.x-b.x+q.r*nx,ory:q.y-b.y+q.r*ny,x:(p.x+q.x)/2,y:(p.y+q.y)/2,k:'wreck',other:b});
+ }
+ out.sort((p,q)=>q.pen-p.pen);
+ const chosen=[];for(const c of out){if(chosen.some(d=>Math.hypot(c.rx-d.rx,c.ry-d.ry)<.35&&c.nx*d.nx+c.ny*d.ny>.85))continue;chosen.push(c);if(chosen.length>=3)break;}return chosen;
+}
+function bodyVelocity(b,x,y){return {x:b.vx-b.omega*y,y:b.vy+b.omega*x};}
+function wakeWreck(w){if(!w.asleep)return;w.asleep=false;w.settleT=0;w.slowRegion=null;yardDirty=true;
+ // A wreck moved out from under a pile must release the vehicles it supports.
+ for(const b of wrecks)if(b.asleep&&b.y>w.y+.12&&Math.abs(b.x-w.x)<b.bound+w.bound&&pairContacts(b,b.shapes,w).some(c=>c.ny>.3))wakeWreck(b);}
+function rigidPairImpulse(a,c,allowBounce){
+ const b=c.other,{nx,ny,rx,ry,orx,ory}=c,am=a===car?INV_M:a.invM,ai=a===car?INV_I:a.invI;
+ let av=bodyVelocity(a,rx,ry),bv=bodyVelocity(b,orx,ory),vn=(av.x-bv.x)*nx+(av.y-bv.y)*ny;
+ if(vn>=0)return 0;
+ // Low-energy resting contacts are supported by sleeping wrecks. A genuine
+ // impact wakes them and transfers linear and angular momentum.
+ const threshold=a===car&&vehicleId==='dozer'&&Math.abs(nx)>.35?.55:1.35;
+ if(b.asleep&&vn<-threshold)wakeWreck(b);
+ const bm=b.asleep?0:b.invM,bi=b.asleep?0:b.invI,rn=rx*ny-ry*nx,brn=orx*ny-ory*nx;
+ const e=allowBounce&&vn<-.85?Math.min(.55,a===car?VEHICLE.bounce*.27:VEHICLES[a.vehicleId].bounce===0?0:.20):0;
+ const j=-(1+e)*vn/(am+bm+rn*rn*ai+brn*brn*bi);
+ const impulse=(jx,jy)=>{a.vx+=jx*am;a.vy+=jy*am;a.omega+=(rx*jy-ry*jx)*ai;if(bm){b.vx-=jx*bm;b.vy-=jy*bm;b.omega-=(orx*jy-ory*jx)*bi;}};
+ impulse(j*nx,j*ny);
+ av=bodyVelocity(a,rx,ry);bv=bodyVelocity(b,orx,ory);const tx=ny,ty=-nx,vt=(av.x-bv.x)*tx+(av.y-bv.y)*ty,rt=rx*ty-ry*tx,brt=orx*ty-ory*tx;
+ const mu=a===car?clamp((c.shape.wheel===undefined?VEHICLE.bodyFriction:VEHICLE.wheelFriction)*1.1,.12,.65):.32;
+ const jt=clamp(-vt/(am+bm+rt*rt*ai+brt*brt*bi),-mu*j,mu*j);impulse(jt*tx,jt*ty);
+ if(a===car&&allowBounce&&vn<-1.3){physicsAudit.wreckHits=(physicsAudit.wreckHits||0)+1;if(bm)physicsAudit.wrecksMoved=(physicsAudit.wrecksMoved||0)+1;}
+ return -vn;
+}
+function correctPair(a,c){if(c.pen<=.008)return;const b=c.other,am=a===car?INV_M:a.invM,bm=b.asleep?0:b.invM,f=clamp((c.pen-.008)*.24,0,.16)/(am+bm);
+ a.x+=c.nx*f*am;a.y+=c.ny*f*am;if(bm){b.x-=c.nx*f*bm;b.y-=c.ny*f*bm;}}
+function wreckGroundContacts(w){const out=[];for(const p of worldCircles(w,w.groundShapes)){if(p.x<0)continue;const t=terrainAt(p.x),sl=pileSlope(p.x),den=Math.hypot(sl,1),nx=-sl/den,ny=1/den,pen=p.r-(p.y-t.y)/den;if(pen>=-.018)out.push({pen,nx,ny,rx:p.x-w.x-p.r*nx,ry:p.y-w.y-p.r*ny,k:t.k});}return out;}
+function wreckGroundImpulse(w,c){const {rx,ry,nx,ny}=c,v=bodyVelocity(w,rx,ry),vn=v.x*nx+v.y*ny;if(vn>=0)return;
+ const rn=rx*ny-ry*nx,j=-(1+(vn<-1.5?.1:0))*vn/(w.invM+rn*rn*w.invI);
+ const imp=(x,y)=>{w.vx+=x*w.invM;w.vy+=y*w.invM;w.omega+=(rx*y-ry*x)*w.invI;};
+ imp(j*nx,j*ny);const u=bodyVelocity(w,rx,ry),tx=ny,ty=-nx,rt=rx*ty-ry*tx,vt=u.x*tx+u.y*ty,jt=clamp(-vt/(w.invM+rt*rt*w.invI),-.4*j,.4*j);imp(jt*tx,jt*ty);}
+function stepWrecks(dt){
+ if(!persistentYard||!wrecks.some(w=>!w.asleep))return;
+ const moving=wrecks.filter(w=>!w.asleep),movingSet=new Set(moving),support=new Set(),order=new Map(wrecks.map((w,i)=>[w,i]));yardDirty=true;
+ for(const w of moving){w.x+=w.vx*dt;w.y+=w.vy*dt-.5*GRAVITY*dt*dt;w.vy-=GRAVITY*dt;w.rot+=w.omega*dt;w.wspin+=w.vx*dt/w.radius;w.omega*=Math.exp(-.20*dt);}
+ for(const w of moving){const ground=wreckGroundContacts(w);if(ground.some(c=>c.ny>.35))support.add(w);for(let pass=0;pass<3;pass++)for(const c of ground)wreckGroundImpulse(w,c);
+ if(ground.length){w.y+=Math.min(.12,Math.max(0,...ground.map(c=>c.pen/Math.max(.25,c.ny)-.005))*.45);w.vx*=Math.exp(-.55*dt);w.omega*=Math.exp(-.6*dt);}
+ for(const b of wrecks){if(b===w||(movingSet.has(b)&&order.get(b)<order.get(w)))continue;const cs=pairContacts(w,w.shapes,b);if(!cs.length)continue;if(cs.some(c=>c.ny>.35))support.add(w);if(cs.some(c=>c.ny<-.35))support.add(b);for(let pass=0;pass<3;pass++)for(const c of cs)rigidPairImpulse(w,c,pass===0);correctPair(w,cs[0]);}
+ }
+ for(const w of moving){
+  const supported=support.has(w),speed=Math.hypot(w.vx,w.vy);
+  if(supported){const drag=w.vehicleId==='roller'?.24:.75;w.vx*=Math.exp(-drag*dt);w.omega*=Math.exp(-drag*dt);
+   const g=w.slowRegion??={time:0,x:w.x,y:w.y};if(Math.hypot(w.x-g.x,w.y-g.y)>.16)w.slowRegion=null;else g.time+=dt;
+   if(speed<.30&&Math.abs(w.omega)<.30)w.settleT+=dt;else w.settleT=0;
+   if(w.settleT>.6||(g.time>2&&speed<1.2)){w.vx=w.vy=w.omega=0;w.asleep=true;w.slowRegion=null;}
+  }else{w.settleT=0;w.slowRegion=null;}
+ }
+ for(let i=wrecks.length-1;i>=0;i--){const w=wrecks[i];if(![w.x,w.y,w.rot,w.vx,w.vy,w.omega].every(Number.isFinite)||w.x<-.5&&w.y<pileSurface(0)-4){wrecks.splice(i,1);syncYard();}}
+ if(yardDirty&&!wrecks.some(w=>!w.asleep))saveYard();
+}
 function contactCandidates(){
  const c=Math.cos(car.rot),s=Math.sin(car.rot),list=[];
  for(const shape of CONTACTS){const rx=shape.x*c-shape.y*s,ry=shape.x*s+shape.y*c,px=car.x+rx,py=car.y+ry;if(px<0)continue;
   const t=terrainAt(px),sl=pileSlope(px),den=Math.hypot(sl,1),nx=-sl/den,ny=1/den;
   const pen=shape.r-(py-t.y)/den;
   if(pen>=-.018)list.push({shape,pen,nx,ny,rx:rx-shape.r*nx,ry:ry-shape.r*ny,x:px,k:t.k,key:t.key,h:t.h});
- }return list.sort((a,b)=>b.pen-a.pen);
+ }
+ if(persistentYard)for(const w of wrecks)list.push(...pairContacts(car,PAIR_CONTACTS,w));
+ return list.sort((a,b)=>b.pen-a.pen);
 }
 function applyImpulse(jx,jy,rx,ry){car.vx+=jx*INV_M;car.vy+=jy*INV_M;car.omega+=(rx*jy-ry*jx)*INV_I;}
 function contactVelocity(rx,ry){return {x:car.vx-car.omega*ry,y:car.vy+car.omega*rx};}
 function solveContact(c,allowBounce){
+ if(c.other)return rigidPairImpulse(car,c,allowBounce);
  const {rx,ry,nx,ny,shape}=c,m=MATERIALS[c.k];
  let v=contactVelocity(rx,ry),vn=v.x*nx+v.y*ny;if(vn>=0)return 0;
  const rn=rx*ny-ry*nx,den=INV_M+rn*rn*INV_I;
@@ -547,6 +630,11 @@ function solveContact(c,allowBounce){
  return -vn;
 }
 function airborneSubstep(dt){
+ // Subdivide only unusually fast near-surface motion to avoid tunneling through wrecks.
+ const speed=Math.hypot(car.vx,car.vy),near=car.y+Math.min(0,car.vy*dt)<groundBase+15||persistentYard&&wrecks.some(w=>Math.abs(w.x-car.x)<3+Math.abs(car.vx)*dt&&Math.abs(w.y-car.y)<3+Math.abs(car.vy)*dt);
+ const steps=near?clamp(Math.ceil(speed*dt/.25),1,16):1;for(let i=0;i<steps&&state!=='rest'&&state!=='stalled';i++)airborneMicrostep(dt/steps);
+}
+function airborneMicrostep(dt){
  const before=mechanicalEnergy();
  // Ballistic gravity without translational air resistance or flight-direction steering.
  // Independent ballistic components: horizontal velocity remains constant
@@ -558,7 +646,7 @@ function airborneSubstep(dt){
  physicsAudit.airMaxEnergyGain=Math.max(physicsAudit.airMaxEnergyGain,mechanicalEnergy()-before);
  let contacts=contactCandidates(),strongest=0,hit=null;
  // The blade pushes small loose obstacles out of the driving plane, consuming momentum.
- if(vehicleId==='dozer'&&car.vx>3&&Math.cos(car.rot)>.55){const debris=contacts.find(c=>c.key&&c.shape.x>.35&&c.h<.7&&c.pen>-.015);if(debris){clearedDebris.add(debris.key);car.vx*=.94;car.omega*=.94;physicsAudit.debrisCleared=(physicsAudit.debrisCleared||0)+1;puff(debris.x,pileSurface(debris.x),13,'junk');contacts=contactCandidates();}}
+ if(vehicleId==='dozer'&&car.vx>3&&Math.cos(car.rot)>.55){const debris=contacts.find(c=>c.key&&c.shape.x>.35&&c.h<.7&&c.pen>-.015);if(debris){clearedDebris.add(debris.key);if(persistentYard)yardDirty=true;car.vx*=.94;car.omega*=.94;physicsAudit.debrisCleared=(physicsAudit.debrisCleared||0)+1;puff(debris.x,pileSurface(debris.x),13,'junk');contacts=contactCandidates();}}
  const preCollision=mechanicalEnergy();
  // Sample a fresh surface response once per significant impact episode, never per
  // solver iteration. The visible terrain stays fixed; debris compression and grip vary.
@@ -571,10 +659,11 @@ function airborneSubstep(dt){
  if(contacts.length){
   // Separate small residual overlaps vertically. Compensate for the potential energy
   // gained by the numerical correction with a matching reduction of kinetic energy.
-  const pen=Math.max(0,...contacts.map(c=>c.pen/Math.max(.25,c.ny)));
+  const groundContacts=contacts.filter(c=>!c.other),pairSet=new Set();for(const c of contacts){if(c.other&&!pairSet.has(c.other)){correctPair(car,c);pairSet.add(c.other);}}
+  const pen=Math.max(0,...groundContacts.map(c=>c.pen/Math.max(.25,c.ny)));
   const correction=Math.min(Math.max(0,pen-.004)*.82,Math.max(0,preCollision/GRAVITY-car.y));
   car.y+=correction;
-  if(mechanicalEnergy()>preCollision){const allowed=Math.max(0,preCollision-GRAVITY*car.y),k=kineticEnergy();if(k>allowed&&k>0){const factor=Math.sqrt(allowed/k);car.vx*=factor;car.vy*=factor;car.omega*=factor;}}
+  if(!pairSet.size&&mechanicalEnergy()>preCollision){const allowed=Math.max(0,preCollision-GRAVITY*car.y),k=kineticEnergy();if(k>allowed&&k>0){const factor=Math.sqrt(allowed/k);car.vx*=factor;car.vy*=factor;car.omega*=factor;}}
   // Rolling losses proportional to travel speed, with additional resistance on debris.
   if(contacts.some(c=>c.shape.wheel!==undefined)){
    const f=Math.exp(-car.materialScale.rolling*VEHICLE.rollLoss*dt);car.vx*=f;car.omega*=Math.exp(-.12*VEHICLE.rollLoss*dt);
@@ -586,19 +675,25 @@ function airborneSubstep(dt){
   if(strongest>1.3&&hit&&car.newImpact){
    car.bounces++;physicsAudit.impactCount++;physicsAudit.materials[hit.k]=(physicsAudit.materials[hit.k]||0)+1;if(hit.shape.wheel===undefined)physicsAudit.bodyHits++;
    if(landingX===null){landingX=hit.x;physicsAudit.firstContact=landingX;}
-   puff(hit.x,pileSurface(hit.x),Math.min(23,5+Math.round(strongest)),'junk');
+   puff(hit.x,hit.other?hit.y:pileSurface(hit.x),Math.min(23,5+Math.round(strongest)),'junk');
   }
   car.newImpact=false;
   const next=vehicleId==='pancake'?'slide':Math.abs(car.vy)>2.2||Math.abs(car.omega)>1.15?'bounce':'slide';if(state!==next){state=next;setStatus();}
  }else if(landingX!==null&&state!=='bounce'){state='bounce';setStatus();}
  physicsAudit.maxAngularSpeed=Math.max(physicsAudit.maxAngularSpeed,Math.abs(car.omega));
  // Let contact settle naturally; no fixed number of bounces and no x-distance cap.
- if(contacts.length&&Math.hypot(car.vx,car.vy)<.32&&Math.abs(car.omega)<.28){car.settleT+=dt;if(car.settleT>.85){car.vx=car.vy=car.omega=0;state='rest';commitScore();}}
+ if(contacts.some(c=>c.ny>.30)&&Math.hypot(car.vx,car.vy)<.32&&Math.abs(car.omega)<.28){car.settleT+=dt;if(car.settleT>.85){car.vx=car.vy=car.omega=0;state='rest';commitScore();}}
  else car.settleT=0;
+ // Contact jitter can keep a car wedged in a pile indefinitely. Once its
+ // center stays within a small region for three seconds, settle the wreck.
+ if(state!=='rest'&&persistentYard&&landingX!==null){const supported=contacts.some(c=>c.ny>.30),g=runGuard.landingRest??={time:0,support:0,minX:car.x,maxX:car.x,minY:car.y,maxY:car.y};g.minX=Math.min(g.minX,car.x);g.maxX=Math.max(g.maxX,car.x);g.minY=Math.min(g.minY,car.y);g.maxY=Math.max(g.maxY,car.y);g.time+=dt;g.support+=supported?dt:0;
+ if(g.maxX-g.minX>.25||g.maxY-g.minY>.25){runGuard.landingRest=null;}else if(g.time>=3&&g.support>.25&&supported&&Math.hypot(car.vx,car.vy)<2){car.vx=car.vy=car.omega=0;state='rest';physicsAudit.pileSettled=true;commitScore();}}
+
  // If the car strikes the back side of the junkyard and leaves the landing zone,
  // stop safely rather than falling forever outside the playable world.
  if(car.x<-.9&&car.y<pileSurface(0)-3){state='rest';commitScore();}
 }
+let yardRemainder=0;
 function update(dt){frameNo++;elapsed+=dt;
  if(state==='drive'||state==='rollback'||state==='trackair'||state==='asym'||state==='flight'||state==='bounce'||state==='slide'){
   // Fixed physics timestep keeps movement stable across browser frame rates.
@@ -607,6 +702,7 @@ function update(dt){frameNo++;elapsed+=dt;
   let n=0;
   while(physicsRemainder+1e-10>=PHYSICS_DT&&n<16){
    physicsRemainder-=PHYSICS_DT;n++;
+   stepWrecks(PHYSICS_DT);
    if(state==='drive')driveSubstep(PHYSICS_DT);
    else if(state==='rollback')rollbackSubstep(PHYSICS_DT);
    else if(state==='trackair')trackAirSubstep(PHYSICS_DT);
@@ -623,6 +719,7 @@ function update(dt){frameNo++;elapsed+=dt;
    if(runGuard.time>=60){failedRun('This attempt exceeded 60 seconds of simulated motion.','TIME LIMIT');break;}
   }
  }
+ if(persistentYard&&(state==='idle'||state==='rest'||state==='stalled')){yardRemainder+=dt;let steps=0;while(yardRemainder>=PHYSICS_DT&&steps++<16){yardRemainder-=PHYSICS_DT;stepWrecks(PHYSICS_DT);}if(yardDirty&&!wrecks.some(w=>!w.asleep))saveYard();}else yardRemainder=0;
  for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=GRAVITY*.33*dt;p.life-=dt;if(p.life<0)particles.splice(i,1);}
  // Camera never modifies simulated positions, speeds, or dimensions.
  if(fitLocked&&fitFrame){Object.assign(view,fitFrame);return;}
@@ -799,7 +896,7 @@ function terrainDebris(){
  ctx.restore();
 }
 function wheelCenter(side){return{x:car.x+side*AXLE*Math.cos(car.rot),y:car.y+side*AXLE*Math.sin(car.rot)};}
-function customBody(){
+function customBody(car,vehicleId,tireId,WHEEL_RADIUS){
  const c=VEHICLES[vehicleId].color,gradient=ctx.createLinearGradient(0,-58,0,12);
  gradient.addColorStop(0,'#f4f7fb');gradient.addColorStop(.25,c);gradient.addColorStop(1,'#172936');
  ctx.fillStyle=gradient;ctx.strokeStyle='#152c3b';ctx.lineWidth=1.5;ctx.beginPath();
@@ -813,15 +910,15 @@ function customBody(){
  // Headlamp and tail marker make orientation readable during tumbling.
  ctx.fillStyle='#f8efc8';rr(vehicleId==='roller'?27:40,vehicleId==='monster'?-28:-8,6,4,1);ctx.fill();ctx.fillStyle='#9e3436';rr(vehicleId==='roller'?-33:-46,vehicleId==='monster'?-28:-8,5,4,1);ctx.fill();
 }
-function sportsCar(){
- if(!branches.length)return;
+function sportsCar(car,vehicleId,tireId,AXLE,WHEEL_RADIUS,isWreck=false){
+ if(!isWreck&&(!branches.length||car.archived))return;
  const px=X(car.x),py=Y(car.y);if(px<-140||px>view.w+140||py<-140||py>view.h+140)return;
  ctx.save();ctx.translate(px,py);ctx.rotate(-car.rot);
  // The wheel centers and radii agree with world-space collision geometry.
  const k=view.ppu/39;ctx.scale(k,k);
- if(state==='asym'&&transition&&transition.time>.74&&transition.time<.86){ctx.restore();return;}
- const wobble=(state==='drive'?Math.sin(car.wspin*.4)*.5:0);
- if(vehicleId!=='sport')customBody();else{
+ if(!isWreck&&state==='asym'&&transition&&transition.time>.74&&transition.time<.86){ctx.restore();return;}
+ const wobble=(!isWreck&&state==='drive'?Math.sin(car.wspin*.4)*.5:0);
+ if(vehicleId!=='sport')customBody(car,vehicleId,tireId,WHEEL_RADIUS);else{
  // Chassis underside and aerodynamic splitters.
  ctx.fillStyle='#17212a';rr(-44,-8,90,11,4);ctx.fill();
  ctx.fillStyle='#1b2934';ctx.beginPath();ctx.moveTo(-48,-3);ctx.lineTo(49,-3);ctx.lineTo(44,3);ctx.lineTo(-45,3);ctx.closePath();ctx.fill();
@@ -881,7 +978,7 @@ function bestMarker(){
 function endLabel(){if(state!=='rest'||score==null)return;const px=X(car.x),py=Y(car.y)-79;if(px<30||px>view.w-30||py<40||py>view.h-30)return;ctx.save();ctx.fillStyle='#173b52';rr(px-58,py-20,116,30,8);ctx.fill();ctx.fillStyle='white';ctx.textAlign='center';ctx.font='850 13px system-ui,sans-serif';ctx.fillText(score.toFixed(2)+' ft',px,py);ctx.restore();}
 function render(){
  if(!view.w||!view.h)return;ctx.clearRect(0,0,view.w,view.h);sky();
- if(view.ppu>=4){junkyard();underground();terrainDebris();}else{const y=Y(groundBase+6.2);ctx.fillStyle='#947952';ctx.fillRect(0,clamp(y,0,view.h),view.w,Math.max(0,view.h-y));}grid();curve();bestMarker();debrisDust();contactShadow();sportsCar();endLabel();
+ if(view.ppu>=4){junkyard();underground();terrainDebris();}else{const y=Y(groundBase+6.2);ctx.fillStyle='#947952';ctx.fillRect(0,clamp(y,0,view.h),view.w,Math.max(0,view.h-y));}grid();curve();bestMarker();debrisDust();contactShadow();if(persistentYard)for(const w of wrecks)sportsCar(w,w.vehicleId,w.tireId,w.axle,w.radius,true);sportsCar(car,vehicleId,tireId,AXLE,WHEEL_RADIUS);endLabel();
 }
 function resize(){
  const r=box.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);view.w=Math.max(300,r.width);view.h=Math.max(320,r.height);
@@ -897,7 +994,9 @@ const EXAMPLES=[
 function buildLibrary(){const body=$('libraryBody');for(const [label,items] of EXAMPLES){const h=document.createElement('h4');h.textContent=label;body.append(h);for(const [name,expr] of items){const b=document.createElement('button');b.type='button';b.className='chip';b.dataset.expression=expr;b.append(document.createTextNode(name));const small=document.createElement('small');b.append(small);body.append(b);}}}
 buildLibrary();
 function vehicleNote(){ $('vehicleNote').textContent=VEHICLES[vehicleId].label+' '+TIRES[tireId].label;}
-vehicleNote();
+vehicleNote();loadYard();
+$('persistentYard').addEventListener('change',e=>{persistentYard=e.target.checked;try{localStorage.setItem(YARD_KEY+'-mode',persistentYard?'persistent':'clean');}catch(_){}clearedDebris=persistentYard?persistentDebris:new Set();syncYard();loadBest();refresh(true);});
+$('clearYard').addEventListener('click',clearYard);
 $('vehicleSelect').addEventListener('change',e=>{vehicleId=e.target.value;configureVehicle();vehicleNote();loadBest();refresh(true);});
 $('tireSelect').addEventListener('change',e=>{tireId=e.target.value;configureVehicle();vehicleNote();loadBest();refresh(true);});
 $('asymMode').addEventListener('change',e=>{asymEnabled=e.target.checked;$('asymNote').hidden=!asymEnabled;loadBest();refresh(true);});
@@ -913,7 +1012,7 @@ go.addEventListener('click',start);$('reset').addEventListener('click',()=>{refr
 new ResizeObserver(()=>resize()).observe(box);
 resize();refresh(true);showNotation();requestAnimationFrame(tick);
 window.__graphLaunchStep=(dt)=>update(Math.min(.04,Math.max(0,dt)));
-window.__graphLaunchTest=()=>({cutawayY:cutawayTop(car.x),state,car:{x:car.x,y:car.y,rot:car.rot,vx:car.vx,vy:car.vy,omega:car.omega,trackV:car.trackV,bounces:car.bounces,trackS:car.trackS},physics:physicsAudit,vehicleId,tireId,asymEnabled,branches:branches.map(b=>({lo:b.lo,hi:b.hi,diverging:b.diverging,pole:b.pole?.x})),score,bestDistance,view:{left:view.left,midY:view.midY,ppu:view.ppu,w:view.w,h:view.h},screenCar:{x:(car.x-view.left)*view.ppu,y:view.h/2+(view.midY-car.y)*view.ppu},groundBase,launchY:endY,groundY:pileSurface(0),photoTop:groundBase-5+photoHeight,visibleBottom:view.midY-view.h/(2*view.ppu)});
+window.__graphLaunchTest=()=>({cutawayY:cutawayTop(car.x),state,car:{x:car.x,y:car.y,rot:car.rot,vx:car.vx,vy:car.vy,omega:car.omega,trackV:car.trackV,bounces:car.bounces,trackS:car.trackS},physics:physicsAudit,vehicleId,tireId,asymEnabled,persistentYard,wrecks:wrecks.map(w=>({x:w.x,y:w.y,rot:w.rot,vehicleId:w.vehicleId,tireId:w.tireId,asleep:w.asleep,vx:w.vx,vy:w.vy})),branches:branches.map(b=>({lo:b.lo,hi:b.hi,diverging:b.diverging,pole:b.pole?.x})),score,bestDistance,view:{left:view.left,midY:view.midY,ppu:view.ppu,w:view.w,h:view.h},screenCar:{x:(car.x-view.left)*view.ppu,y:view.h/2+(view.midY-car.y)*view.ppu},groundBase,launchY:endY,groundY:pileSurface(0),photoTop:groundBase-5+photoHeight,visibleBottom:view.midY-view.h/(2*view.ppu)});
 
 })();
 </script>
